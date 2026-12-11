@@ -44,7 +44,17 @@
   #next {
     grid-column: 3; grid-row: 3; font-size: 12px; color: #fbbf24; background: rgba(10,14,30,.80);
   }
-  #hint { grid-column: 3; grid-row: 1; color: #9fb0d8; font-size: 11px; line-height: 1.2; }
+  /* 폰: 손가락 미는 방향을 사용하므로 아래쪽 화살표 없애기.
+     기능을 잃지 않도록 현재 판 다시 / 다음 버튼만 남긴다. */
+  @media (max-width: 759px) {
+    #north, #west, #east, #south { display: none; }
+    #pad {
+      grid-template-columns: 1fr 1fr; grid-template-rows: 42px;
+      width: min(280px, calc(100vw - 24px)); bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+    #restart { grid-column: 1; grid-row: 1; font-size: 13px; }
+    #next { grid-column: 2; grid-row: 1; font-size: 13px; }
+  }
   @media (min-width: 760px) {
     #pad { width: 320px; right: 28px; left: auto; transform: none; bottom: 28px; }
   }
@@ -71,7 +81,7 @@
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음.
      100판은 바닥 복잡도 + 최단 풀이 수가 점진 증가하도록 생성·검증됨. */
 
-  var CACHE_NOTE = 'mandu-hole-v6';
+  var CACHE_NOTE = 'mandu-hole-v7';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -540,7 +550,7 @@
   function resize(){
     W=window.innerWidth||390; H=window.innerHeight||844; dpr=window.devicePixelRatio||1;
     cvs.width=Math.round(W*dpr); cvs.height=Math.round(H*dpr); cvs.style.width=W+'px'; cvs.style.height=H+'px';
-    ctx.setTransform(dpr,0,0,dpr,0,0); PAD_BOTTOM=(W>=760?150:155); layout(); render();
+    ctx.setTransform(dpr,0,0,dpr,0,0); PAD_BOTTOM=(W>=760?150:54); layout(); render();
   }
   window.addEventListener('resize',resize);
   window.addEventListener('orientationchange',resize);
