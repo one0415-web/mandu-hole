@@ -67,7 +67,7 @@
      2칸 연결 블록(1칸 블록도 엔진 지원)을 한 입력에 한 칸 굴려
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음. */
 
-  var CACHE_NOTE = 'mandu-hole-v3';
+  var CACHE_NOTE = 'mandu-hole-v4';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -78,24 +78,20 @@
     west:  { dx: -1, dz: 0 },
     east:  { dx: 1, dz: 0 }
   };
-  /* 불규칙한 정사각형 칸 바닥.
-     두 덩어리 + 가운데 길. 검정 목표 칸은 (3,0).
-     1판 짧은 풀이: east, east. */
+  /* 넓은 불규칙 정사각형 칸 바닥. 모든 덩어리와 길이 서로 연결되어 있다.
+     검정 목표 칸은 (3,0). 1판 짧은 풀이: east, east. */
   var LEVEL = {
     number: 1,
-    name: '넓은 불규칙 판 · 두 덩어리 + 여러 길',
+    name: '넓은 불규칙 판 · 연결된 덩어리 + 여러 길',
     cells: [
-      // 시작 덩어리 + 가운데 길 + 검정 목표 덩어리
-      [0,0], [1,0], [0,1], [1,1],
-      [2,0],
-      [3,0], [4,0], [3,1], [4,1],
-      // 오른쪽 위의 불규칙 덩어리
-      [5,0], [6,0], [5,1], [6,1], [7,1],
+      // 시작 덩어리 + 가운데 길 + 검정 목표 덩어리 + 오른쪽 위 덩어리
+      [0,0], [1,0], [2,0], [3,0], [4,0], [5,0], [6,0],
+      [0,1], [1,1], [3,1], [4,1], [5,1], [6,1], [7,1],
+      [0,2], [1,2], [4,2],
       // 왼쪽 아래의 불규칙 덩어리 + 연결 길
       [0,3], [1,3], [0,4], [1,4], [2,4], [1,5],
-      // 가운데 아래의 불규칙 덩어리 + 연결 길
-      [4,3], [5,3], [4,4], [5,4], [6,4], [5,5],
-      // 오른쪽 아래의 작은 덩어리
+      // 가운데/오른쪽 아래의 불규칙 덩어리 + 연결 길
+      [4,3], [5,3], [4,4], [5,4], [6,4], [5,5], [7,4],
       [8,4], [9,4], [9,5], [8,6], [9,6]
     ],
     start: { x: 0, z: 0, orient: 'U', n: 2 },
@@ -111,7 +107,8 @@
     lives: 3,
     moves: 0,
     message: '',
-    restarts: 0
+    restarts: 0,
+    animation: null     // {type:'clear'|'fall', progress, to, reason}
   };
 
   var cvs = document.getElementById('game');
@@ -192,8 +189,74 @@
   }
 
   function resetBlock() { G.block = initialBlock(); }
+  function copyBlock(b) { return { x:b.x, z:b.z, orient:b.orient||'U', n:b.n||1 }; }
+
+  // ---------- 효과음 (외부 음원 없이 Web Audio 합성) ----------
+  var AC = null;
+  function audioContext() {
+    try {
+      if (!AC) { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = new C(); }
+      if (AC.state === 'suspended') AC.resume();
+      return AC;
+    } catch(e) { return null; }
+  }
+  function tone(freq,dur,type,vol,delay,slideTo) {
+    var a=audioContext(); if(!a)return;
+    try {
+      var t=a.currentTime + (delay || 0);
+      var o=a.createOscillator(), g=a.createGain();
+      o.type=type||'sine'; o.frequency.setValueAtTime(Math.max(1,freq),t);
+      if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1,slideTo),t+dur);
+      g.gain.setValueAtTime(Math.max(0.0001,vol==null?0.05:vol),t);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+0.03);
+    } catch(e){}
+  }
+  function playEnter() {                       // 검정 입구 안으로 들어가는 소리
+    tone(520,0.10,'sine',0.075,0,780);
+    tone(880,0.13,'triangle',0.045,0.06,1175);
+    tone(1320,0.10,'sine',0.025,0.13,1560);
+  }
+  function playFall() {                        // 바닥 밖으로 떨어지는 소리
+    tone(285,0.58,'triangle',0.075,0,42);
+    tone(118,0.14,'sine',0.055,0.47,45);       // 떨어진 뒤 작은 충돌
+  }
+
+  // ---------- 애니메이션 ----------
+  var animFrame=0, animLast=0;
+  function smooth(p){ p=clamp(p,0,1); return p*p*(3-2*p); }
+  function scheduleAnimation(){
+    if(animFrame)return;
+    if(window.requestAnimationFrame) animFrame=window.requestAnimationFrame(tickAnimation);
+    else animFrame=setTimeout(function(){tickAnimation(Date.now());},16);
+  }
+  function startAnimation(type,from,to,reason){
+    G.animation={type:type,progress:0,from:copyBlock(from),to:copyBlock(to),reason:reason||''};
+    animLast=0; scheduleAnimation();
+  }
+  function tickAnimation(ts){
+    animFrame=0; if(!G.animation){render();return;}
+    var now=typeof ts==='number'?ts:Date.now(); if(!animLast)animLast=now;
+    var dt=clamp((now-animLast)/1000,0,0.05); animLast=now;
+    var duration=G.animation.type==='clear'?0.58:0.64;
+    G.animation.progress=clamp(G.animation.progress + dt/duration,0,1);
+    render();
+    if(G.animation.progress<1) scheduleAnimation(); else finishAnimation();
+  }
+  function finishAnimation(){
+    if(!G.animation)return;
+    var type=G.animation.type, reason=G.animation.reason;
+    G.animation=null; animLast=0;
+    if(type==='fall') applyFailure(reason); else render();
+  }
+  function cancelAnimation(){
+    if(animFrame && window.cancelAnimationFrame) window.cancelAnimationFrame(animFrame);
+    else if(animFrame) clearTimeout(animFrame);
+    animFrame=0; animLast=0; G.animation=null;
+  }
 
   function restart() {
+    cancelAnimation();
     G.status = 'play';       // 1판 바로 시작
     resetBlock(); G.lives = 3; G.moves = 0; G.message = ''; G.restarts++;
     render();
@@ -201,7 +264,7 @@
 
   function begin() { if (G.status === 'ready') { G.status = 'play'; G.message = ''; render(); } }
 
-  function fail(reason) {
+  function applyFailure(reason) {
     G.lives = Math.max(0, G.lives - 1);
     G.message = reason || '아웃!';
     if (G.lives <= 0) { G.status = 'over'; G.message = '아웃! 목숨이 모두 사라졌어요'; }
@@ -211,13 +274,22 @@
 
   function move(dir) {
     if (!DIRS[dir]) return false;
+    if (G.animation) return false;             // 굴러가는 중에는 다음 스텝 무시
     begin(); if (G.status !== 'play') return false;
 
+    var from=copyBlock(G.block);
     var nb = nextBlock(G.block, dir);
-    if (!nb) { fail('바닥 밖으로 굴릴 수 없어요!'); return false; }
+    if (!nb) {
+      var attempted=transition(G.block,dir);    // 바닥 밖의 도착 자세도 보여준 뒤 떨어짐
+      startAnimation('fall',from,attempted,'바닥 밖으로 굴릴 수 없어요!');
+      playFall(); render(); return false;
+    }
 
     G.block = nb; G.moves++; G.message = '';
-    if (isCleared(G.block)) { G.status = 'cleared'; G.message = '1판 클리어!'; }
+    if (isCleared(G.block)) {
+      G.status = 'cleared'; G.message = '1판 클리어!';
+      startAnimation('clear',from,G.block); playEnter();
+    }
     render(); return true;
   }
 
@@ -233,8 +305,8 @@
     return '#' + ((1<<24) + (r<<16) + (g<<8) + b).toString(16).slice(1);
   }
 
-  function pushBox(out, x0,x1,y0,y1,z0,z1,color,topColor) {
-    topColor = topColor || color;
+  function pushBox(out, x0,x1,y0,y1,z0,z1,color,topColor,opts) {
+    topColor = topColor || color; opts=opts||{};
     var side1 = shade(color, -0.18), side2 = shade(color, -0.30), dark = shade(color, -0.42);
     function F(pts3, col) {
       var pts2 = pts3.map(function (p) { var q = proj(p); return [q.x,q.y]; });
@@ -243,8 +315,8 @@
       var depth = dot3(c, VIEW);
       out.push({ pts: pts2, color: col, depth: depth });
     }
-    F([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], topColor);      // 윗면
-    F([[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], dark);          // 아랫면
+    if(!opts.omitTop) F([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], topColor); // 윗면
+    if(!opts.omitBottom) F([[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], dark);  // 아랫면
     F([[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1]], side1);         // 왼쪽
     F([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]], side1);         // 오른쪽
     F([[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], side2);         // 앞
@@ -298,21 +370,33 @@
     } catch(e){}
 
     var faces=[];
+    var animation=G.animation;
+    var clearAnim=!!(animation && animation.type==='clear');
+    var fallAnim=!!(animation && animation.type==='fall');
     LEVEL.cells.forEach(function(c){
       var x=c[0], z=c[1], target=(x===LEVEL.goal.x && z===LEVEL.goal.z);
       var top = target ? '#000000' : '#353d68';
       var side = target ? '#111111' : '#1d2440';
-      pushBox(faces,x,x+1,-0.5,0,z,z+1,side,top);
+      if(target && clearAnim){
+        // 검정 입구 윗면을 열고 실제로 안으로 들어가는 모습을 보인다.
+        pushBox(faces,x,x+1,-0.5,0,z,z+1,'#000000','#000000',{omitTop:true});
+      } else pushBox(faces,x,x+1,-0.5,0,z,z+1,side,top);
     });
 
-    var b=G.block || initialBlock();
-    var bx0=b.x, bx1=b.x+1, bz0=b.z, bz1=b.z+1, by1=1;
+    // 바닥 밖 아웃은 현재 블록이 아니라 실제 도착 자세를 떨어뜨려 보여준다.
+    var b=(fallAnim ? animation.to : (G.block || initialBlock()));
+    var bx0=b.x, bx1=b.x+1, bz0=b.z, bz1=b.z+1;
+    var blockHeight=1;
     if (b.n !== 1 && b.orient==='X') bx1=b.x+2;
     else if (b.n !== 1 && b.orient==='Z') bz1=b.z+2;
-    else if (b.n !== 1 && b.orient==='U') by1=2;
+    else if (b.n !== 1 && b.orient==='U') blockHeight=2;
+    var by0=0;
+    if(clearAnim) by0=-smooth(animation.progress)*1.25;      // 검정 안으로 가라앉는 연출
+    if(fallAnim) by0=-(animation.progress*animation.progress)*3.4; // 실제 낙하
+    var by1=by0+blockHeight;
     var cleared=isCleared(b) || G.status==='cleared';
     var blockColor = cleared ? '#fde68a' : '#f59e0b';
-    pushBox(faces,bx0,bx1,0,by1,bz0,bz1,'#d97706',blockColor);
+    pushBox(faces,bx0,bx1,by0,by1,bz0,bz1,'#d97706',blockColor);
 
     // 검정 목표 칸의 테두리(목표는 검정, 테두리는 상태 표시만)
     faces.sort(function(a,b){return b.depth-a.depth;});
@@ -325,9 +409,9 @@
     drawHUD();
 
     if (G.status==='ready') panel('만두 홀퍼즐 · 1판', G.message || '검정 칸에 일자로 세워 넣기', '탭/클릭 또는 방향키 · 한 번에 한 칸 · 바닥 밖은 아웃 · 목숨 3 · 시간제한 없음');
-    else if (G.status==='cleared') panel('1판 클리어!', G.message + '  ·  ' + G.moves + '번째 입력', '더 만들까요? 다시 / R 로 새 판 · 규칙이 맞으면 이어서 만들겠습니다');
+    else if (G.status==='cleared' && !clearAnim) panel('1판 클리어!', G.message + '  ·  ' + G.moves + '번째 입력', '더 만들까요? 다시 / R 로 새 판 · 규칙이 맞으면 이어서 만들겠습니다');
     else if (G.status==='over') panel('아웃!', G.message, '목숨 3회를 모두 사용했어요 · 다시 / R 로 재도전');
-    else if (G.message) toast(G.message);
+    else if (G.message && !G.animation) toast(G.message);
   }
 
   function drawHUD() {
@@ -442,6 +526,7 @@
   window.__MANDU_HOLE__ = {
     G:G, LEVEL:LEVEL, CELL_KEYS:CELL_KEYS, DIRS:DIRS, VERSION:CACHE_NOTE,
     move:move, restart:restart, begin:begin, render:render, resize:resize,
+    finishAnimation:finishAnimation, tickAnimation:tickAnimation, playEnter:playEnter, playFall:playFall,
     transition:transition, occupiedCells:occupiedCells, canApply:canApply, nextBlock:nextBlock,
     isCleared:isCleared, matchProjectedDir:matchProjectedDir, projPoint:projPoint,
     scale:function(){return S;}, layoutInfo:{get S(){return S;},get OX(){return OX;},get OY(){return OY;}},
