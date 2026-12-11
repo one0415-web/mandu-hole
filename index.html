@@ -425,7 +425,7 @@
 
     drawHUD();
 
-    if (G.status==='ready') panel('만두 홀퍼즐 · 1/100', G.message || '검정 칸에 일자로 세워 넣기', '탭/클릭 또는 방향키 · 한 번에 한 칸 · 바닥 밖은 아웃 · 목숨 3 · 시간제한 없음');
+    if (G.status==='ready') panel('만두 홀퍼즐 · ' + (G.levelNumber||1) + '/' + (G.totalLevels||100), G.message || '검정 칸에 일자로 세워 넣기', '탭/클릭 또는 방향키 · 한 번에 한 칸 · 바닥 밖은 아웃 · 목숨 3 · 시간제한 없음');
     else if (G.status==='cleared' && !clearAnim) panel(G.levelNumber + '판 클리어!', G.message + '  ·  ' + G.moves + '수', G.levelNumber < G.totalLevels ? '다음 판은 더 복잡합니다 · Enter / 탭 / 다음 · R 현재 판 다시' : '100판 끝 · Enter / 탭으로 완주 완료');
     else if (G.status==='allCleared') panel('100판 전부 클리어!', '총 ' + (G.totalMoves||0) + '수 · 난이도 상승 100판 완주', 'Enter / 탭 / 다시로 1판부터 · R 현재(100판) 다시');
     else if (G.status==='over') panel('아웃!', G.message, G.levelNumber + '판 · 목숨 3회를 모두 사용했어요 · R / 다시 재도전');
