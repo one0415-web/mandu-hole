@@ -1,5 +1,5 @@
 /* 만두 홀퍼즐 — 서비스 워커 (오프라인 실행) */
-const CACHE = 'mandu-hole-v5';
+const CACHE = 'mandu-hole-v6';
 const ASSETS = [
   './',
   './index.html',
