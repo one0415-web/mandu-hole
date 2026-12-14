@@ -91,19 +91,34 @@
     padding: 4px 2px; margin: 2px 0 8px; min-height: 0;
   }
   .lvl-grid .lvl-btn {
-    position: relative; padding: 11px 0; border-radius: 10px; cursor: pointer;
+    position: relative; padding: 7px 0 6px; border-radius: 10px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     border: 1px solid rgba(160,195,255,.20); background: rgba(22,29,56,.92);
-    color: #dfe7ff; font-size: 14px; font-weight: 700; font-family: inherit;
+    color: #dfe7ff; font-size: 14px; font-weight: 700; font-family: inherit; line-height: 1.05;
   }
+  .lvl-grid .lvl-btn .num { font-size: 14px; }
+  .lvl-grid .lvl-btn .stars { font-size: 8px; letter-spacing: -0.08em; color: #7f8fbb; }
+  .lvl-grid .lvl-btn[data-tier="1"] .stars { color: #5eead4; }
+  .lvl-grid .lvl-btn[data-tier="2"] .stars { color: #93c5fd; }
+  .lvl-grid .lvl-btn[data-tier="3"] .stars { color: #fbbf24; }
+  .lvl-grid .lvl-btn[data-tier="4"] .stars { color: #fb7185; }
+  .lvl-legend {
+    display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px;
+    font-size: 10px; font-weight: 700; color: #8b9bc6;
+  }
+  .lvl-legend i { font-style: normal; letter-spacing: -0.06em; margin-right: 3px; }
+  .lvl-legend i.t1 { color: #5eead4; } .lvl-legend i.t2 { color: #93c5fd; }
+  .lvl-legend i.t3 { color: #fbbf24; } .lvl-legend i.t4 { color: #fb7185; }
   .lvl-grid .lvl-btn:active { background: rgba(245,158,11,.28); }
   .lvl-grid .lvl-btn.done { color: #fbbf24; border-color: rgba(245,158,11,.55); background: rgba(60,40,10,.55); }
   .lvl-grid .lvl-btn.done::after {
     content: '✓'; position: absolute; top: 2px; right: 5px; font-size: 9px; color: #fbbf24; opacity: .9;
   }
   .lvl-grid .lvl-btn.current { background: #f59e0b; border-color: #f59e0b; color: #1a1305; }
+  .lvl-grid .lvl-btn.current .stars { color: rgba(26,19,5,.72); }
   .lvl-grid .lvl-btn.current.done { color: #1a1305; }
   .lvl-grid .lvl-btn.current.done::after { color: #1a1305; }
-  .lvl-grid .lvl-btn.last:not(.current) { box-shadow: 0 0 0 2px rgba(165,180,252,.65) inset; }
+  .lvl-grid .lvl-btn.resume:not(.current) { box-shadow: 0 0 0 2px rgba(165,180,252,.65) inset; }
   .lvl-foot { display: flex; gap: 8px; }
   .lvl-foot button {
     flex: 1; padding: 11px 0; border-radius: 11px; font-family: inherit; font-size: 13px;
@@ -131,11 +146,17 @@
   <div id="levels" role="dialog" aria-modal="true" aria-label="판 선택">
     <div class="lvl-card">
       <div class="lvl-head">
-        <div><b>판 선택</b><span class="ver" id="lvlVer">v8</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
+        <div><b>판 선택</b><span class="ver" id="lvlVer">v9</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
         <button id="lvlClose" type="button" class="lvl-close" aria-label="닫기"
           style="border:1px solid rgba(160,195,255,.24);border-radius:10px;background:rgba(8,10,22,.9);color:#9fb0d8;font-family:inherit;font-size:12px;font-weight:800;padding:7px 12px;cursor:pointer;">닫기</button>
       </div>
       <div id="lvlGrid" class="lvl-grid" aria-label="판 목록"></div>
+      <div class="lvl-legend" aria-hidden="true">
+        <span><i class="t1">★</i>쉬움</span>
+        <span><i class="t2">★★</i>보통</span>
+        <span><i class="t3">★★★</i>어려움</span>
+        <span><i class="t4">★★★★</i>최고난도</span>
+      </div>
       <div class="lvl-foot">
         <button id="lvlResume" type="button">이어서 하기</button>
         <button id="lvlReset" type="button">1판부터</button>
@@ -152,7 +173,7 @@
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음.
      100판은 바닥 복잡도 + 최단 풀이 수가 점진 증가하도록 생성·검증됨. */
 
-  var CACHE_NOTE = 'mandu-hole-v8';
+  var CACHE_NOTE = 'mandu-hole-v9';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -192,10 +213,63 @@
       }
     } catch (e) {}
   }
+  // ---------- 가장 멀리 깬 판 = 기본 시작점 ----------
   function saveProgress() {
     try {
       if (window.localStorage) window.localStorage.setItem(SAVE_KEY, JSON.stringify({ cleared: progress.cleared, last: progress.last }));
     } catch (e) {}
+  }
+  function bestClearedLevel() {
+    var b = 0;
+    Object.keys(progress.cleared).forEach(function (k) {
+      if (progress.cleared[k]) { var n = parseInt(k, 10) || 0; if (n > b) b = n; }
+    });
+    return b;
+  }
+  function resumeLevel() { return clampLevel(Math.min(LEVELS.length, bestClearedLevel() + 1)); }
+
+  // ---------- 난이도 (판별 최소 이동수 BFS) ----------
+  var DIFF = null;
+  function levelDifficulty() {
+    if (DIFF) return DIFF;
+    var DIRLIST = ['north', 'south', 'east', 'west'];
+    DIFF = LEVELS.map(function (L) {
+      var ok = {}, start = { x: L.start.x, z: L.start.z, orient: L.start.orient || 'U', n: L.start.n || 2 };
+      L.cells.forEach(function (c) { ok[c[0] + ',' + c[1]] = true; });
+      function cells(b) {
+        if (b.n === 1) return [[b.x, b.z]];
+        if (b.orient === 'X') return [[b.x, b.z], [b.x + 1, b.z]];
+        if (b.orient === 'Z') return [[b.x, b.z], [b.x, b.z + 1]];
+        return [[b.x, b.z]];
+      }
+      function valid(b) {
+        return cells(b).every(function (c) { return ok[c[0] + ',' + c[1]]; });
+      }
+      var gk = L.goal.x + ',' + L.goal.z;
+      var seen = {}, dist = {}, q = [start];
+      var sk = start.x + ',' + start.z + ',' + start.orient;
+      seen[sk] = 1; dist[sk] = 0;
+      var moves = (start.orient === 'U' && start.x + ',' + start.z === gk) ? 0 : -1;
+      for (var head = 0; moves < 0 && head < q.length; head++) {
+        var s = q[head], d = dist[s.x + ',' + s.z + ',' + s.orient];
+        for (var i = 0; i < 4 && moves < 0; i++) {
+          var nb = transition(s, DIRLIST[i]);
+          if (!valid(nb)) continue;
+          var nk = nb.x + ',' + nb.z + ',' + nb.orient;
+          if (seen[nk]) continue;
+          seen[nk] = 1; dist[nk] = d + 1;
+          if (nb.orient === 'U' && nb.x + ',' + nb.z === gk) { moves = d + 1; break; }
+          q.push(nb);
+        }
+      }
+      if (moves < 0) moves = 0;
+      var tier = moves <= 20 ? 1 : moves <= 29 ? 2 : moves <= 38 ? 3 : 4;
+      return {
+        moves: moves, tier: tier, stars: '★★★★'.slice(0, tier),
+        label: ['쉬움', '보통', '어려움', '최고난도'][tier - 1]
+      };
+    });
+    return DIFF;
   }
 
   var G = {
@@ -626,12 +700,11 @@
     // 버전 표시 (폰에서 최신 화면인지 바로 확인용)
     ctx.save(); ctx.font='bold 16px "Segoe UI", "Malgun Gothic", sans-serif';
     var titleW=ctx.measureText('만두 홀퍼즐').width; ctx.restore();
-    text('v' + String(CACHE_NOTE).split('-').pop(), 22 + titleW + 8, 32, {size:11,color:'rgba(159,176,216,.8)',weight:'normal'});
+    text(String(CACHE_NOTE).split('-').pop(), 22 + titleW + 8, 32, {size:11,color:'rgba(159,176,216,.8)',weight:'normal'});
     var lives=''; for(var i=0;i<3;i++) lives += i < G.lives ? '●' : '○';
     text((G.levelNumber||1) + '/' + (G.totalLevels||100), W/2,31,{size:14,align:'center',color:'#9fb0d8'});
     text(lives + '   ' + G.moves + '수', W-22,31,{size:15,align:'right',color:'#fbbf24'});
-    // 버전 표시 (캐시에 옛 버전이 남았는지 확인용)
-    text('v' + String(CACHE_NOTE).split('-').pop(), 16, H-9, {size:10,align:'left',color:'rgba(159,176,216,.55)',weight:'normal'});  }
+  }
 
   function toast(msg) {
     var tw=Math.min(W-32, 420), x=(W-tw)/2, y=PAD_TOP+4;
@@ -698,13 +771,15 @@
 
   function buildLevelGrid(){
     var verEl=document.getElementById('lvlVer');
-    if(verEl) verEl.textContent='v'+String(CACHE_NOTE).split('-').pop();
+    if(verEl) verEl.textContent=String(CACHE_NOTE).split('-').pop();
     if(!lvlGrid || lvlGrid.getAttribute('data-built'))return;
     var frag=document.createDocumentFragment();
     for(var i=1;i<=LEVELS.length;i++){
       var btn=document.createElement('button');
       btn.type='button'; btn.className='lvl-btn'; btn.setAttribute('data-level',String(i));
-      btn.textContent=String(i);
+      var num=document.createElement('span'); num.className='num'; num.textContent=String(i);
+      var stars=document.createElement('span'); stars.className='stars'; stars.textContent='★';
+      btn.appendChild(num); btn.appendChild(stars);
       frag.appendChild(btn);
     }
     lvlGrid.appendChild(frag); lvlGrid.setAttribute('data-built','1');
@@ -712,20 +787,26 @@
 
   function syncLevelGrid(){
     if(!lvlGrid)return;
-    var cur=G.levelNumber||1;
+    var cur=G.levelNumber||1, target=resumeLevel(), diffs=levelDifficulty();
     Array.prototype.forEach.call(lvlGrid.children,function(btn){
       var n=parseInt(btn.getAttribute('data-level'),10)||0;
-      btn.classList.toggle('done',!!progress.cleared[n]);
+      var d=diffs[n-1]||{tier:1,stars:'★',label:'쉬움',moves:0};
+      var done=!!progress.cleared[n];
+      btn.classList.toggle('done',done);
       btn.classList.toggle('current',n===cur);
-      btn.classList.toggle('last',n===(progress.last||1) && n!==cur);
-      btn.setAttribute('aria-label', n+'판'+(progress.cleared[n]?' · 클리어':''));
+      btn.classList.toggle('resume',n===target && n!==cur);
+      btn.setAttribute('data-tier',String(d.tier));
+      var stars=btn.querySelector('.stars');
+      if(stars) stars.textContent=d.stars;
+      btn.title=n+'판 · 난이도 '+d.label+(d.moves?' (최소 '+d.moves+'수)':'');
+      btn.setAttribute('aria-label', n+'판 · 난이도 '+d.label+(done?' · 클리어':'')+(n===target?' · 이어서 할 판':''));
     });
     var resume=document.getElementById('lvlResume');
-    if(resume) resume.textContent='이어서 '+(progress.last||1)+'판';
+    if(resume) resume.textContent='이어서 '+target+'판';
     var info=document.getElementById('lvlInfo');
     if(info){
-      var done=Object.keys(progress.cleared).filter(function(k){return progress.cleared[k];}).length;
-      info.textContent=done+'판 클리어';
+      var doneCount=Object.keys(progress.cleared).filter(function(k){return progress.cleared[k];}).length;
+      info.textContent=doneCount+'판 클리어';
     }
   }
 
@@ -750,7 +831,7 @@
       var lv=btn.getAttribute('data-level');
       if(lv){ chooseLevel(parseInt(lv,10)); return; }
       if(btn.id==='lvlClose') closeLevels();
-      else if(btn.id==='lvlResume') chooseLevel(progress.last||1);
+      else if(btn.id==='lvlResume') chooseLevel(resumeLevel());
       else if(btn.id==='lvlReset'){ progress.cleared={}; progress.last=1; saveProgress(); chooseLevel(1); }
     });
   }
@@ -808,9 +889,10 @@
   window.addEventListener('orientationchange',resize);
 
   loadProgress();
-  LEVEL = LEVELS[clampLevel(progress.last) - 1];
+  var bootLevel=resumeLevel();
+  LEVEL = LEVELS[bootLevel - 1];
   rebuildCellKeys(); resetBlock();
-  G.levelNumber = clampLevel(progress.last);
+  G.levelNumber = bootLevel;
   G.totalMoves = 0;
   resize();
   G.status = G.levelNumber > 1 ? 'play' : 'ready';
@@ -823,6 +905,7 @@
     G:G, LEVELS:LEVELS, DIRS:DIRS, VERSION:CACHE_NOTE, TOTAL_LEVELS:LEVELS.length,
     get LEVEL(){ return LEVEL; }, get CELL_KEYS(){ return CELL_KEYS; },
     get progress(){ return progress; }, SAVE_KEY:SAVE_KEY,
+    bestClearedLevel:bestClearedLevel, resumeLevel:resumeLevel, levelDifficulty:levelDifficulty,
     openLevels:openLevels, closeLevels:closeLevels, chooseLevel:chooseLevel,
     blockBox:blockBox, tumblePoint:tumblePoint, pushTumble:pushTumble, pushBox:pushBox,
     move:move, restart:restart, begin:begin, render:render, resize:resize,
