@@ -25,7 +25,7 @@
   #pad {
     position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom));
     transform: translateX(-50%); width: min(280px, calc(100vw - 24px));
-    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 42px);
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 42px) 38px;
     gap: 5px; z-index: 3; pointer-events: none;
   }
   #pad button {
@@ -44,20 +44,75 @@
   #next {
     grid-column: 3; grid-row: 3; font-size: 12px; color: #fbbf24; background: rgba(10,14,30,.80);
   }
+  #levelBtn {
+    grid-column: 1 / -1; grid-row: 4; font-size: 12px; color: #a5b4fc;
+    background: rgba(10,14,30,.80); letter-spacing: .06em;
+  }
   /* 폰: 손가락 미는 방향을 사용하므로 아래쪽 화살표 없애기.
      기능을 잃지 않도록 현재 판 다시 / 다음 버튼만 남긴다. */
   @media (max-width: 759px) {
     #north, #west, #east, #south { display: none; }
     #pad {
-      grid-template-columns: 1fr 1fr; grid-template-rows: 42px;
-      width: min(280px, calc(100vw - 24px)); bottom: calc(10px + env(safe-area-inset-bottom));
+      grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 42px;
+      width: min(300px, calc(100vw - 24px)); bottom: calc(10px + env(safe-area-inset-bottom));
     }
     #restart { grid-column: 1; grid-row: 1; font-size: 13px; }
     #next { grid-column: 2; grid-row: 1; font-size: 13px; }
+    #levelBtn { grid-column: 3; grid-row: 1; font-size: 13px; }
   }
   @media (min-width: 760px) {
     #pad { width: 320px; right: 28px; left: auto; transform: none; bottom: 28px; }
   }
+
+  /* 판 선택 오버레이 */
+  #levels {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    background: rgba(4,6,16,.80);
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  #levels.show { display: flex; align-items: center; justify-content: center; }
+  .lvl-card {
+    width: min(430px, 100%); max-height: 100%; display: flex; flex-direction: column;
+    box-sizing: border-box; min-height: 0;
+    background: rgba(10,14,30,.98); border: 1px solid rgba(160,195,255,.22);
+    border-radius: 18px; padding: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.6);
+  }
+  .lvl-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .lvl-head b { font-size: 16px; color: #fbbf24; letter-spacing: .02em; }
+  .lvl-head span { font-size: 12px; color: #9fb0d8; font-weight: 600; margin-left: 8px; }
+  .lvl-head span.ver {
+    display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 7px;
+    font-size: 11px; color: #93a4cf; font-weight: 700; letter-spacing: .04em;
+    background: rgba(160,195,255,.10); border: 1px solid rgba(160,195,255,.18);
+  }
+  .lvl-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    padding: 4px 2px; margin: 2px 0 8px; min-height: 0;
+  }
+  .lvl-grid .lvl-btn {
+    position: relative; padding: 11px 0; border-radius: 10px; cursor: pointer;
+    border: 1px solid rgba(160,195,255,.20); background: rgba(22,29,56,.92);
+    color: #dfe7ff; font-size: 14px; font-weight: 700; font-family: inherit;
+  }
+  .lvl-grid .lvl-btn:active { background: rgba(245,158,11,.28); }
+  .lvl-grid .lvl-btn.done { color: #fbbf24; border-color: rgba(245,158,11,.55); background: rgba(60,40,10,.55); }
+  .lvl-grid .lvl-btn.done::after {
+    content: '✓'; position: absolute; top: 2px; right: 5px; font-size: 9px; color: #fbbf24; opacity: .9;
+  }
+  .lvl-grid .lvl-btn.current { background: #f59e0b; border-color: #f59e0b; color: #1a1305; }
+  .lvl-grid .lvl-btn.current.done { color: #1a1305; }
+  .lvl-grid .lvl-btn.current.done::after { color: #1a1305; }
+  .lvl-grid .lvl-btn.last:not(.current) { box-shadow: 0 0 0 2px rgba(165,180,252,.65) inset; }
+  .lvl-foot { display: flex; gap: 8px; }
+  .lvl-foot button {
+    flex: 1; padding: 11px 0; border-radius: 11px; font-family: inherit; font-size: 13px;
+    font-weight: 800; border: 1px solid rgba(160,195,255,.24);
+    background: rgba(22,29,56,.95); color: #eef4ff; cursor: pointer;
+  }
+  .lvl-foot button#lvlResume { color: #fbbf24; border-color: rgba(245,158,11,.5); }
+  .lvl-foot button#lvlClose { background: rgba(8,10,22,.9); color: #9fb0d8; }
+  .lvl-foot button:active { background: rgba(245,158,11,.28); }
 </style>
 </head>
 <body>
@@ -70,6 +125,22 @@
     <button id="south" type="button" data-dir="south" aria-label="뒤로 한 칸">↓</button>
     <button id="restart" type="button" aria-label="현재 판 다시 시작">다시</button>
     <button id="next" type="button" aria-label="다음 판">다음</button>
+    <button id="levelBtn" type="button" aria-label="판 선택">판 선택</button>
+  </div>
+
+  <div id="levels" role="dialog" aria-modal="true" aria-label="판 선택">
+    <div class="lvl-card">
+      <div class="lvl-head">
+        <div><b>판 선택</b><span class="ver" id="lvlVer">v8</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
+        <button id="lvlClose" type="button" class="lvl-close" aria-label="닫기"
+          style="border:1px solid rgba(160,195,255,.24);border-radius:10px;background:rgba(8,10,22,.9);color:#9fb0d8;font-family:inherit;font-size:12px;font-weight:800;padding:7px 12px;cursor:pointer;">닫기</button>
+      </div>
+      <div id="lvlGrid" class="lvl-grid" aria-label="판 목록"></div>
+      <div class="lvl-foot">
+        <button id="lvlResume" type="button">이어서 하기</button>
+        <button id="lvlReset" type="button">1판부터</button>
+      </div>
+    </div>
   </div>
 </div>
 <script>
@@ -81,7 +152,7 @@
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음.
      100판은 바닥 복잡도 + 최단 풀이 수가 점진 증가하도록 생성·검증됨. */
 
-  var CACHE_NOTE = 'mandu-hole-v7';
+  var CACHE_NOTE = 'mandu-hole-v8';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -102,6 +173,30 @@
     LEVEL.cells.forEach(function (c) { CELL_KEYS[c[0] + ',' + c[1]] = true; });
   }
   rebuildCellKeys();
+
+  // ---------- 진행도 저장 / 판 선택 ----------
+  var SAVE_KEY = 'mandu-hole-progress-v1';
+  var progress = { cleared: {}, last: 1 };   // cleared: {'12':true}, last: 마지막으로 플레이한 판
+  function clampLevel(n) { return clamp(n | 0, 1, LEVELS.length); }
+  function loadProgress() {
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(SAVE_KEY) : null;
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          if (p.cleared && typeof p.cleared === 'object') {
+            Object.keys(p.cleared).forEach(function (k) { if (p.cleared[k]) progress.cleared[k] = true; });
+          }
+          if (p.last) progress.last = clampLevel(p.last);
+        }
+      }
+    } catch (e) {}
+  }
+  function saveProgress() {
+    try {
+      if (window.localStorage) window.localStorage.setItem(SAVE_KEY, JSON.stringify({ cleared: progress.cleared, last: progress.last }));
+    } catch (e) {}
+  }
 
   var G = {
     status: 'ready',       // ready | play | cleared | over | allCleared
@@ -228,36 +323,48 @@
   }
 
   // ---------- 애니메이션 ----------
-  var animFrame=0, animLast=0;
+  var animFrame=0, animLast=0, queuedMove=null;
   function smooth(p){ p=clamp(p,0,1); return p*p*(3-2*p); }
   function scheduleAnimation(){
     if(animFrame)return;
     if(window.requestAnimationFrame) animFrame=window.requestAnimationFrame(tickAnimation);
     else animFrame=setTimeout(function(){tickAnimation(Date.now());},16);
   }
-  function startAnimation(type,from,to,reason){
-    G.animation={type:type,progress:0,from:copyBlock(from),to:copyBlock(to),reason:reason||''};
+  function startAnimation(type,from,to,reason,dir){
+    G.animation={type:type,progress:0,from:copyBlock(from),to:copyBlock(to),reason:reason||'',dir:dir||null};
     animLast=0; scheduleAnimation();
   }
   function tickAnimation(ts){
     animFrame=0; if(!G.animation){render();return;}
     var now=typeof ts==='number'?ts:Date.now(); if(!animLast)animLast=now;
     var dt=clamp((now-animLast)/1000,0,0.05); animLast=now;
-    var duration=G.animation.type==='clear'?0.58:0.64;
+    var duration=G.animation.type==='clear'?0.58:(G.animation.type==='roll'?0.22:0.64);
     G.animation.progress=clamp(G.animation.progress + dt/duration,0,1);
     render();
-    if(G.animation.progress<1) scheduleAnimation(); else finishAnimation();
+    if(G.animation && G.animation.progress<1) scheduleAnimation(); else finishAnimation();
   }
   function finishAnimation(){
     if(!G.animation)return;
-    var type=G.animation.type, reason=G.animation.reason;
+    var type=G.animation.type, reason=G.animation.reason, dir=G.animation.dir;
     G.animation=null; animLast=0;
-    if(type==='fall') applyFailure(reason); else render();
+    if(type==='fall'){ applyFailure(reason); return; }
+    if(type==='roll'){
+      if(G.status==='cleared'){
+        // 굴러서 목표에 도착한 뒤에 검정 입구로 빨려 들어가는 연출
+        startAnimation('clear',G.block,G.block,'',dir); playEnter(); render(); return;
+      }
+      // 굴러가는 동안 눌러 둔 다음 입력이 있으면 이어서 처리
+      var q=queuedMove; queuedMove=null;
+      render();
+      if(q && G.status==='play') move(q);
+      return;
+    }
+    render();
   }
   function cancelAnimation(){
     if(animFrame && window.cancelAnimationFrame) window.cancelAnimationFrame(animFrame);
     else if(animFrame) clearTimeout(animFrame);
-    animFrame=0; animLast=0; G.animation=null;
+    animFrame=0; animLast=0; G.animation=null; queuedMove=null;
   }
 
   function restart() {              // 현재 판 다시 (캠페인 위치는 유지)
@@ -273,6 +380,7 @@
     LEVEL=LEVELS[index]; rebuildCellKeys(); resetBlock();
     G.levelNumber=index+1; G.lives=3; G.moves=0; G.message=''; G.status='play';
     if(!restartAnimation)G.restarts++;
+    progress.last=G.levelNumber; saveProgress();
     if (typeof layout === 'function') layout(); render();
   }
 
@@ -301,7 +409,10 @@
 
   function move(dir) {
     if (!DIRS[dir]) return false;
-    if (G.animation) return false;             // 굴러가는 중에는 다음 스텝 무시
+    if (G.animation) {                          // 굴러가는 중: 다음 입력 한 번만 예약
+      if (G.status === 'play' && G.animation.type === 'roll') queuedMove = dir;
+      return false;
+    }
     begin(); if (G.status !== 'play') return false;
 
     var from=copyBlock(G.block);
@@ -315,8 +426,12 @@
     G.block = nb; G.moves++; G.totalMoves=(G.totalMoves||0)+1; G.message = '';
     if (isCleared(G.block)) {
       G.status = 'cleared'; G.message = G.levelNumber + '판 클리어!';
-      startAnimation('clear',from,G.block); playEnter();
+      progress.cleared[G.levelNumber] = true;
+      if (progress.last <= G.levelNumber) progress.last = clampLevel(G.levelNumber + 1);
+      saveProgress();
     }
+    // 실제로 굴러가는 모습: 바닥 모서리를 축으로 90도 회전
+    startAnimation('roll',from,G.block,'',dir);
     render(); return true;
   }
 
@@ -348,6 +463,63 @@
     F([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]], side1);         // 오른쪽
     F([[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], side2);         // 앞
     F([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], side2);         // 뒤
+  }
+
+  // ---------- 굴러가는 블록(회전 박스) ----------
+  function blockBox(b) {
+    var box = { x0: b.x, x1: b.x + 1, y0: 0, y1: 1, z0: b.z, z1: b.z + 1 };
+    if (b.n !== 1 && b.orient === 'X') box.x1 = b.x + 2;
+    else if (b.n !== 1 && b.orient === 'Z') box.z1 = b.z + 2;
+    else if (b.n !== 1) box.y1 = 2;
+    return box;
+  }
+
+  // 진행 방향의 바닥 모서리를 축으로 90도 굴린다. t=0 시작 자세, t=1 도착 자세.
+  function tumblePivot(box, dir) {
+    if (dir === 'east') return box.x1;
+    if (dir === 'west') return box.x0;
+    if (dir === 'south') return box.z1;
+    return box.z0;
+  }
+  function tumblePoint(p, dir, pivot, t) {
+    var th = smooth(t) * Math.PI / 2, c = Math.cos(th), s = Math.sin(th);
+    var x = p[0], y = p[1], z = p[2], u, v;
+    if (dir === 'east') { u = x - pivot; return [pivot + u * c + y * s, -u * s + y * c, z]; }
+    if (dir === 'west') { u = x - pivot; return [pivot + u * c - y * s, u * s + y * c, z]; }
+    if (dir === 'south') { v = z - pivot; return [x, -v * s + y * c, pivot + v * c + y * s]; }
+    v = z - pivot; return [x, v * s + y * c, pivot + v * c - y * s];
+  }
+  function pushTumble(out, box, dir, t, color, topColor) {
+    var pivot = tumblePivot(box, dir);
+    var xs = [box.x0, box.x1], ys = [box.y0, box.y1], zs = [box.z0, box.z1], C = [], i, j, k;
+    for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) for (k = 0; k < 2; k++)
+      C.push(tumblePoint([xs[i], ys[j], zs[k]], dir, pivot, t));
+    function P(i, j, k) { return C[i * 4 + j * 2 + k]; }
+    var cx = 0, cy = 0, cz = 0;
+    C.forEach(function (p) { cx += p[0] / 8; cy += p[1] / 8; cz += p[2] / 8; });
+    var side1 = shade(color, -0.18), side2 = shade(color, -0.30), dark = shade(color, -0.42);
+    function face(pts) {
+      var p0 = pts[0], p1 = pts[1], p2 = pts[2];
+      var ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+      var vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      var fx = 0, fy = 0, fz = 0;
+      pts.forEach(function (p) { fx += p[0] / 4; fy += p[1] / 4; fz += p[2] / 4; });
+      // 바깥 방향으로 법선 정렬
+      if (nx * (fx - cx) + ny * (fy - cy) + nz * (fz - cz) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= len; ny /= len; nz /= len;
+      var col = ny > 0.5 ? topColor : (ny < -0.5 ? dark : (Math.abs(nx) > 0.5 ? side1 : side2));
+      out.push({
+        pts: pts.map(function (p) { var q = proj(p); return [q.x, q.y]; }),
+        color: col, depth: dot3([fx, fy, fz], VIEW)
+      });
+    }
+    face([P(0,1,0),P(1,1,0),P(1,1,1),P(0,1,1)]);  // 위
+    face([P(0,0,0),P(1,0,0),P(1,0,1),P(0,0,1)]);  // 아래
+    face([P(0,0,0),P(0,1,0),P(0,1,1),P(0,0,1)]);  // -x
+    face([P(1,0,0),P(1,1,0),P(1,1,1),P(1,0,1)]);  // +x
+    face([P(0,0,0),P(1,0,0),P(1,1,0),P(0,1,0)]);  // -z
+    face([P(0,0,1),P(1,0,1),P(1,1,1),P(0,1,1)]);  // +z
   }
 
   function polygon(pts, color) {
@@ -400,6 +572,7 @@
     var animation=G.animation;
     var clearAnim=!!(animation && animation.type==='clear');
     var fallAnim=!!(animation && animation.type==='fall');
+    var rollAnim=!!(animation && animation.type==='roll');
     LEVEL.cells.forEach(function(c){
       var x=c[0], z=c[1], target=(x===LEVEL.goal.x && z===LEVEL.goal.z);
       var top = target ? '#000000' : '#353d68';
@@ -423,7 +596,12 @@
     var by1=by0+blockHeight;
     var cleared=isCleared(b) || G.status==='cleared';
     var blockColor = cleared ? '#fde68a' : '#f59e0b';
-    pushBox(faces,bx0,bx1,by0,by1,bz0,bz1,'#d97706',blockColor);
+    if (rollAnim) {
+      // 누워 있든 서 있든 실제로 90도 굴러가며 이동
+      pushTumble(faces, blockBox(animation.from), animation.dir || 'east', animation.progress, '#d97706', blockColor);
+    } else {
+      pushBox(faces,bx0,bx1,by0,by1,bz0,bz1,'#d97706',blockColor);
+    }
 
     // 검정 목표 칸의 테두리(목표는 검정, 테두리는 상태 표시만)
     faces.sort(function(a,b){return b.depth-a.depth;});
@@ -436,7 +614,7 @@
     drawHUD();
 
     if (G.status==='ready') panel('만두 홀퍼즐 · ' + (G.levelNumber||1) + '/' + (G.totalLevels||100), G.message || '검정 칸에 일자로 세워 넣기', '탭/클릭 또는 방향키 · 한 번에 한 칸 · 바닥 밖은 아웃 · 목숨 3 · 시간제한 없음');
-    else if (G.status==='cleared' && !clearAnim) panel(G.levelNumber + '판 클리어!', G.message + '  ·  ' + G.moves + '수', G.levelNumber < G.totalLevels ? '다음 판은 더 복잡합니다 · Enter / 탭 / 다음 · R 현재 판 다시' : '100판 끝 · Enter / 탭으로 완주 완료');
+    else if (G.status==='cleared' && !G.animation) panel(G.levelNumber + '판 클리어!', G.message + '  ·  ' + G.moves + '수', G.levelNumber < G.totalLevels ? '다음 판은 더 복잡합니다 · Enter / 탭 / 다음 · R 현재 판 다시' : '100판 끝 · Enter / 탭으로 완주 완료');
     else if (G.status==='allCleared') panel('100판 전부 클리어!', '총 ' + (G.totalMoves||0) + '수 · 난이도 상승 100판 완주', 'Enter / 탭 / 다시로 1판부터 · R 현재(100판) 다시');
     else if (G.status==='over') panel('아웃!', G.message, G.levelNumber + '판 · 목숨 3회를 모두 사용했어요 · R / 다시 재도전');
     else if (G.message && !G.animation) toast(G.message);
@@ -445,10 +623,15 @@
   function drawHUD() {
     ctx.save(); ctx.fillStyle='rgba(8,10,22,.72)'; roundRect(12,10,W-24,42,12); ctx.fill(); ctx.restore();
     text('만두 홀퍼즐',22,31,{size:16,color:'#f8fafc'});
+    // 버전 표시 (폰에서 최신 화면인지 바로 확인용)
+    ctx.save(); ctx.font='bold 16px "Segoe UI", "Malgun Gothic", sans-serif';
+    var titleW=ctx.measureText('만두 홀퍼즐').width; ctx.restore();
+    text('v' + String(CACHE_NOTE).split('-').pop(), 22 + titleW + 8, 32, {size:11,color:'rgba(159,176,216,.8)',weight:'normal'});
     var lives=''; for(var i=0;i<3;i++) lives += i < G.lives ? '●' : '○';
     text((G.levelNumber||1) + '/' + (G.totalLevels||100), W/2,31,{size:14,align:'center',color:'#9fb0d8'});
     text(lives + '   ' + G.moves + '수', W-22,31,{size:15,align:'right',color:'#fbbf24'});
-  }
+    // 버전 표시 (캐시에 옛 버전이 남았는지 확인용)
+    text('v' + String(CACHE_NOTE).split('-').pop(), 16, H-9, {size:10,align:'left',color:'rgba(159,176,216,.55)',weight:'normal'});  }
 
   function toast(msg) {
     var tw=Math.min(W-32, 420), x=(W-tw)/2, y=PAD_TOP+4;
@@ -504,11 +687,79 @@
       var btn=e.target.closest('button'); if(!btn)return;
       if(btn.id==='restart') restart();
       else if(btn.id==='next') advance();
+      else if(btn.id==='levelBtn') openLevels();
       else if(btn.getAttribute('data-dir')) move(btn.getAttribute('data-dir'));
+    });
+  }
+
+  // ---------- 판 선택 화면 ----------
+  var levelsEl=document.getElementById('levels');
+  var lvlGrid=document.getElementById('lvlGrid');
+
+  function buildLevelGrid(){
+    var verEl=document.getElementById('lvlVer');
+    if(verEl) verEl.textContent='v'+String(CACHE_NOTE).split('-').pop();
+    if(!lvlGrid || lvlGrid.getAttribute('data-built'))return;
+    var frag=document.createDocumentFragment();
+    for(var i=1;i<=LEVELS.length;i++){
+      var btn=document.createElement('button');
+      btn.type='button'; btn.className='lvl-btn'; btn.setAttribute('data-level',String(i));
+      btn.textContent=String(i);
+      frag.appendChild(btn);
+    }
+    lvlGrid.appendChild(frag); lvlGrid.setAttribute('data-built','1');
+  }
+
+  function syncLevelGrid(){
+    if(!lvlGrid)return;
+    var cur=G.levelNumber||1;
+    Array.prototype.forEach.call(lvlGrid.children,function(btn){
+      var n=parseInt(btn.getAttribute('data-level'),10)||0;
+      btn.classList.toggle('done',!!progress.cleared[n]);
+      btn.classList.toggle('current',n===cur);
+      btn.classList.toggle('last',n===(progress.last||1) && n!==cur);
+      btn.setAttribute('aria-label', n+'판'+(progress.cleared[n]?' · 클리어':''));
+    });
+    var resume=document.getElementById('lvlResume');
+    if(resume) resume.textContent='이어서 '+(progress.last||1)+'판';
+    var info=document.getElementById('lvlInfo');
+    if(info){
+      var done=Object.keys(progress.cleared).filter(function(k){return progress.cleared[k];}).length;
+      info.textContent=done+'판 클리어';
+    }
+  }
+
+  function openLevels(){
+    buildLevelGrid(); syncLevelGrid();
+    if(levelsEl) levelsEl.classList.add('show');
+    var cur=lvlGrid && lvlGrid.querySelector('.lvl-btn.current');
+    if(cur && cur.scrollIntoView){ try{ cur.scrollIntoView({block:'center'}); }catch(e){ try{ cur.scrollIntoView(); }catch(e2){} } }
+  }
+  function closeLevels(){ if(levelsEl) levelsEl.classList.remove('show'); }
+  function chooseLevel(n){
+    closeLevels();
+    startLevel(clampLevel(n)-1);
+    G.status='play'; render();
+  }
+
+  if(levelsEl){
+    levelsEl.addEventListener('click',function(e){
+      if(e.target===levelsEl){ closeLevels(); return; }
+      var btn=e.target.closest ? e.target.closest('button') : null;
+      if(!btn)return;
+      var lv=btn.getAttribute('data-level');
+      if(lv){ chooseLevel(parseInt(lv,10)); return; }
+      if(btn.id==='lvlClose') closeLevels();
+      else if(btn.id==='lvlResume') chooseLevel(progress.last||1);
+      else if(btn.id==='lvlReset'){ progress.cleared={}; progress.last=1; saveProgress(); chooseLevel(1); }
     });
   }
   window.addEventListener('keydown',function(e){
     var k=e.key;
+    if(levelsEl && levelsEl.classList.contains('show')){
+      if(k==='Escape'||k==='l'||k==='L'||k==='ㅣ'){ closeLevels(); e.preventDefault(); }
+      return;
+    }
     var dir=null;
     if(k==='ArrowUp'||k==='w'||k==='W'||k==='ㅈ') dir='north';
     else if(k==='ArrowDown'||k==='s'||k==='S'||k==='ㄴ') dir='south';
@@ -516,6 +767,7 @@
     else if(k==='ArrowRight'||k==='d'||k==='D'||k==='ㅇ') dir='east';
     if(dir){ if(!e.repeat)move(dir); e.preventDefault(); return; }
     if(k==='r'||k==='R'||k==='ㄱ'){ restart(); e.preventDefault(); return; }
+    if(k==='l'||k==='L'||k==='ㅣ'){ openLevels(); e.preventDefault(); return; }
     if(k==='Enter'||k===' '){ advance(); e.preventDefault(); }
   });
 
@@ -550,12 +802,19 @@
   function resize(){
     W=window.innerWidth||390; H=window.innerHeight||844; dpr=window.devicePixelRatio||1;
     cvs.width=Math.round(W*dpr); cvs.height=Math.round(H*dpr); cvs.style.width=W+'px'; cvs.style.height=H+'px';
-    ctx.setTransform(dpr,0,0,dpr,0,0); PAD_BOTTOM=(W>=760?150:54); layout(); render();
+    ctx.setTransform(dpr,0,0,dpr,0,0); PAD_BOTTOM=(W>=760?210:54); layout(); render();
   }
   window.addEventListener('resize',resize);
   window.addEventListener('orientationchange',resize);
 
-  resetBlock(); resize(); G.status='ready';
+  loadProgress();
+  LEVEL = LEVELS[clampLevel(progress.last) - 1];
+  rebuildCellKeys(); resetBlock();
+  G.levelNumber = clampLevel(progress.last);
+  G.totalMoves = 0;
+  resize();
+  G.status = G.levelNumber > 1 ? 'play' : 'ready';
+  render();
   if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
     window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   }
@@ -563,6 +822,9 @@
   window.__MANDU_HOLE__ = {
     G:G, LEVELS:LEVELS, DIRS:DIRS, VERSION:CACHE_NOTE, TOTAL_LEVELS:LEVELS.length,
     get LEVEL(){ return LEVEL; }, get CELL_KEYS(){ return CELL_KEYS; },
+    get progress(){ return progress; }, SAVE_KEY:SAVE_KEY,
+    openLevels:openLevels, closeLevels:closeLevels, chooseLevel:chooseLevel,
+    blockBox:blockBox, tumblePoint:tumblePoint, pushTumble:pushTumble, pushBox:pushBox,
     move:move, restart:restart, begin:begin, render:render, resize:resize,
     advance:advance, startLevel:startLevel, restartCampaign:restartCampaign,
     finishAnimation:finishAnimation, tickAnimation:tickAnimation, playEnter:playEnter, playFall:playFall,
