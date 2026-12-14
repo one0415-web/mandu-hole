@@ -119,6 +119,12 @@
   .lvl-grid .lvl-btn.current.done { color: #1a1305; }
   .lvl-grid .lvl-btn.current.done::after { color: #1a1305; }
   .lvl-grid .lvl-btn.resume:not(.current) { box-shadow: 0 0 0 2px rgba(165,180,252,.65) inset; }
+  .lvl-grid .lvl-btn.locked {
+    color: #66739a; background: rgba(13,17,32,.85); border-color: rgba(160,195,255,.10);
+    cursor: default;
+  }
+  .lvl-grid .lvl-btn.locked .num { opacity: .8; }
+  .lvl-grid .lvl-btn.locked .stars { font-size: 9px; letter-spacing: 0; color: #6b7899; }
   .lvl-foot { display: flex; gap: 8px; }
   .lvl-foot button {
     flex: 1; padding: 11px 0; border-radius: 11px; font-family: inherit; font-size: 13px;
@@ -146,7 +152,7 @@
   <div id="levels" role="dialog" aria-modal="true" aria-label="판 선택">
     <div class="lvl-card">
       <div class="lvl-head">
-        <div><b>판 선택</b><span class="ver" id="lvlVer">v10</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
+        <div><b>판 선택</b><span class="ver" id="lvlVer">v11</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
         <button id="lvlClose" type="button" class="lvl-close" aria-label="닫기"
           style="border:1px solid rgba(160,195,255,.24);border-radius:10px;background:rgba(8,10,22,.9);color:#9fb0d8;font-family:inherit;font-size:12px;font-weight:800;padding:7px 12px;cursor:pointer;">닫기</button>
       </div>
@@ -156,6 +162,7 @@
         <span><i class="t2">★★</i>보통</span>
         <span><i class="t3">★★★</i>어려움</span>
         <span><i class="t4">★★★★</i>최고난도</span>
+        <span><i>🔒</i>잠김</span>
       </div>
       <div class="lvl-foot">
         <button id="lvlResume" type="button">이어서 하기</button>
@@ -173,7 +180,7 @@
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음.
      100판은 바닥 복잡도 + 최단 풀이 수가 점진 증가하도록 생성·검증됨. */
 
-  var CACHE_NOTE = 'mandu-hole-v10';
+  var CACHE_NOTE = 'mandu-hole-v11';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -788,19 +795,25 @@
 
   function syncLevelGrid(){
     if(!lvlGrid)return;
-    var cur=G.levelNumber||1, target=resumeLevel(), diffs=levelDifficulty();
+    var cur=G.levelNumber||1, target=resumeLevel(), diffs=levelDifficulty(), best=bestClearedLevel();
     Array.prototype.forEach.call(lvlGrid.children,function(btn){
       var n=parseInt(btn.getAttribute('data-level'),10)||0;
       var d=diffs[n-1]||{tier:1,stars:'★',label:'쉬움',moves:0};
       var done=!!progress.cleared[n];
+      var locked=!done && n!==cur;
       btn.classList.toggle('done',done);
       btn.classList.toggle('current',n===cur);
+      btn.classList.toggle('locked',locked);
       btn.classList.toggle('resume',n===target && n!==cur);
+      btn.disabled=locked;
+      btn.setAttribute('aria-disabled',locked?'true':'false');
       btn.setAttribute('data-tier',String(d.tier));
       var stars=btn.querySelector('.stars');
-      if(stars) stars.textContent=d.stars;
-      btn.title=n+'판 · 난이도 '+d.label+(d.moves?' (최소 '+d.moves+'수)':'');
-      btn.setAttribute('aria-label', n+'판 · 난이도 '+d.label+(done?' · 클리어':'')+(n===target?' · 이어서 할 판':''));
+      if(stars) stars.textContent=locked?'🔒':d.stars;
+      btn.title=locked
+        ? n+'판 · 아직 잠김 ('+best+'판까지 클리어)'
+        : n+'판 · 난이도 '+d.label+(d.moves?' (최소 '+d.moves+'수)':'');
+      btn.setAttribute('aria-label', n+'판 · '+(locked?'잠김':('난이도 '+d.label+(done?' · 클리어':'')))+(n===target?' · 이어서 할 판':''));
     });
     var resume=document.getElementById('lvlResume');
     if(resume) resume.textContent='이어서 '+target+'판';
@@ -813,15 +826,28 @@
 
   function openLevels(){
     buildLevelGrid(); syncLevelGrid();
+    clearTimeout(resetTimer); resetArmed=false;
+    var rb=document.getElementById('lvlReset'); if(rb) rb.textContent='1판부터';
     if(levelsEl) levelsEl.classList.add('show');
     var cur=lvlGrid && lvlGrid.querySelector('.lvl-btn.current');
     if(cur && cur.scrollIntoView){ try{ cur.scrollIntoView({block:'center'}); }catch(e){ try{ cur.scrollIntoView(); }catch(e2){} } }
   }
   function closeLevels(){ if(levelsEl) levelsEl.classList.remove('show'); }
   function chooseLevel(n){
+    n=clampLevel(n);
+    // 깬 판(또는 지금 진행 중인 판)만 열 수 있다. 안 깬 판은 잠김.
+    if(n!==G.levelNumber && !progress.cleared[n]) return false;
     closeLevels();
-    startLevel(clampLevel(n)-1);
+    startLevel(n-1);
     G.status='play'; render();
+    return true;
+  }
+
+  var resetArmed=false, resetTimer=0;
+  function armReset(btn){
+    resetArmed=true; btn.textContent='한 번 더 누르면 초기화';
+    clearTimeout(resetTimer);
+    resetTimer=setTimeout(function(){ resetArmed=false; btn.textContent='1판부터'; },3000);
   }
 
   if(levelsEl){
@@ -833,7 +859,11 @@
       if(lv){ chooseLevel(parseInt(lv,10)); return; }
       if(btn.id==='lvlClose') closeLevels();
       else if(btn.id==='lvlResume') chooseLevel(resumeLevel());
-      else if(btn.id==='lvlReset'){ progress.cleared={}; progress.last=1; saveProgress(); chooseLevel(1); }
+      else if(btn.id==='lvlReset'){
+        if(!resetArmed){ armReset(btn); return; }
+        clearTimeout(resetTimer); resetArmed=false; btn.textContent='1판부터';
+        progress.cleared={}; progress.last=1; saveProgress(); closeLevels(); startLevel(0); G.status='ready'; render();
+      }
     });
   }
   window.addEventListener('keydown',function(e){
