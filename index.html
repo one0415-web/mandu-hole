@@ -146,7 +146,7 @@
   <div id="levels" role="dialog" aria-modal="true" aria-label="판 선택">
     <div class="lvl-card">
       <div class="lvl-head">
-        <div><b>판 선택</b><span class="ver" id="lvlVer">v9</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
+        <div><b>판 선택</b><span class="ver" id="lvlVer">v10</span><span id="lvlInfo">클리어한 판은 ✓</span></div>
         <button id="lvlClose" type="button" class="lvl-close" aria-label="닫기"
           style="border:1px solid rgba(160,195,255,.24);border-radius:10px;background:rgba(8,10,22,.9);color:#9fb0d8;font-family:inherit;font-size:12px;font-weight:800;padding:7px 12px;cursor:pointer;">닫기</button>
       </div>
@@ -173,7 +173,7 @@
      검정 칸에 일자로 세워 넣는다. 바닥 밖은 아웃. 목숨 3. 시간제한 없음.
      100판은 바닥 복잡도 + 최단 풀이 수가 점진 증가하도록 생성·검증됨. */
 
-  var CACHE_NOTE = 'mandu-hole-v9';
+  var CACHE_NOTE = 'mandu-hole-v10';
   var KX = 0.22, KY = 0.85, KZ = 0.9;
   var VIEW = norm3(-KX, -KZ / KY, 1);
   var LIGHT = norm3(0.2, 1.0, -0.75);
@@ -226,7 +226,7 @@
     });
     return b;
   }
-  function resumeLevel() { return clampLevel(Math.min(LEVELS.length, bestClearedLevel() + 1)); }
+  function resumeLevel() { var b = bestClearedLevel(); return b > 0 ? clampLevel(b) : 1; }
 
   // ---------- 난이도 (판별 최소 이동수 BFS) ----------
   var DIFF = null;
@@ -465,6 +465,7 @@
       else { G.status='allCleared'; G.message='100판 전부 클리어!'; render(); }
     } else if(G.status==='allCleared') restartCampaign();
     else if(G.status==='ready') begin(); else if(G.status==='over') restart();
+    else if(G.status==='play' && progress.cleared[G.levelNumber] && G.levelNumber < LEVELS.length) startLevel(G.levelNumber);
   }
 
   function restartCampaign() {       // 1판부터 전체 100판
@@ -895,7 +896,7 @@
   G.levelNumber = bootLevel;
   G.totalMoves = 0;
   resize();
-  G.status = G.levelNumber > 1 ? 'play' : 'ready';
+  G.status = bestClearedLevel() > 0 ? 'play' : 'ready';
   render();
   if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
     window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
